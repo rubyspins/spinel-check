@@ -1,5 +1,5 @@
 name: "Spinel Check"
-description: "Install a matz/spinel release (cached), put spinel and spin on PATH, and run a verification command."
+description: "Install a Spinel release, or a commit of a fork (cached), put spinel and spin on PATH, and run a verification command."
 
 branding:
   icon: "check-circle"
@@ -10,6 +10,14 @@ inputs:
     description: "Spinel release tag to install (e.g. 2026.11.29). Defaults to the latest matz/spinel release."
     required: false
     default: "latest"
+  spinel-ref:
+    description: "Commit, branch or tag of spinel-repository to build from source instead of a release. Pin a commit for repeatable builds."
+    required: false
+    default: ""
+  spinel-repository:
+    description: "Repository spinel-ref is built from, e.g. a fork."
+    required: false
+    default: "matz/spinel"
   command:
     description: "Shell command to run after installing Spinel. Set to an empty string to only install Spinel."
     required: false
@@ -19,13 +27,13 @@ inputs:
     required: false
     default: "."
   token:
-    description: "GitHub token used to query matz/spinel releases."
+    description: "GitHub token used to look up the release or commit."
     required: false
     default: "${{ github.token }}"
 
 outputs:
   spinel-version:
-    description: "Resolved matz/spinel release tag."
+    description: "Resolved matz/spinel release tag, or the commit SHA when spinel-ref is set."
     value: ${{ steps.resolve.outputs.version }}
 
 runs:
@@ -37,15 +45,19 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
         INPUT_VERSION: ${{ inputs.spinel-version }}
+        INPUT_REF: ${{ inputs.spinel-ref }}
+        REPOSITORY: ${{ inputs.spinel-repository }}
       run: |
         set -euo pipefail
-        if [[ -z "${INPUT_VERSION}" || "${INPUT_VERSION}" == "latest" ]]; then
+        if [[ -n "${INPUT_REF}" ]]; then
+          TAG="$(gh api "repos/${REPOSITORY}/commits/${INPUT_REF}" --jq .sha)"
+        elif [[ -z "${INPUT_VERSION}" || "${INPUT_VERSION}" == "latest" ]]; then
           TAG="$(gh api repos/matz/spinel/releases/latest --jq .tag_name)"
         else
           TAG="${INPUT_VERSION}"
         fi
         if [[ -z "${TAG}" || ! "${TAG}" =~ ^[A-Za-z0-9._-]+$ ]]; then
-          echo "::error::Invalid Spinel release tag: '${TAG}'"
+          echo "::error::Invalid Spinel version: '${TAG}'"
           exit 1
         fi
         echo "version=${TAG}" >> "${GITHUB_OUTPUT}"
@@ -58,8 +70,26 @@ runs:
         path: ~/.cache/spinel/${{ steps.resolve.outputs.version }}
         key: spinel-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve.outputs.version }}
 
+    - name: Build Spinel from a commit
+      if: steps.cache.outputs.cache-hit != 'true' && inputs.spinel-ref != ''
+      shell: bash
+      env:
+        SPINEL_SHA: ${{ steps.resolve.outputs.version }}
+        REPOSITORY: ${{ inputs.spinel-repository }}
+      run: |
+        set -euo pipefail
+        SRC_DIR="$(mktemp -d)"
+        trap 'rm -rf "${SRC_DIR}"' EXIT
+        git clone --filter=blob:none --no-checkout "https://github.com/${REPOSITORY}" "${SRC_DIR}"
+        git -C "${SRC_DIR}" checkout --detach "${SPINEL_SHA}"
+
+        JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
+        make -C "${SRC_DIR}" deps
+        make -C "${SRC_DIR}" -j"${JOBS}"
+        make -C "${SRC_DIR}" install PREFIX="${HOME}/.cache/spinel/${SPINEL_SHA}"
+
     - name: Download and build Spinel
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: steps.cache.outputs.cache-hit != 'true' && inputs.spinel-ref == ''
       shell: bash
       env:
         SPINEL_TAG: ${{ steps.resolve.outputs.version }}
@@ -121,7 +151,7 @@ runs:
           echo ""
           echo "| Field | Value |"
           echo "| --- | --- |"
-          echo "| Spinel release | \`${SPINEL_TAG}\` |"
+          echo "| Spinel | \`${SPINEL_TAG}\` |"
           echo "| Cache | \`${CACHE_HIT:-false}\` |"
           if [[ -n "${CHECK_CMD}" ]]; then
             echo "| Command | \`${CHECK_CMD}\` |"

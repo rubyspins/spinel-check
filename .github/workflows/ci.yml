@@ -8,12 +8,13 @@ on:
 
 jobs:
   test:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.os }} ${{ matrix.spinel-ref && 'fork' || 'release' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        spinel-ref: ["", 0cc25cc172d0d9f6296f3ea97ae0b4e66f0bb104]
 
     steps:
       - uses: actions/checkout@v7
@@ -23,6 +24,8 @@ jobs:
         uses: ./
         with:
           working-directory: test/fixture
+          spinel-repository: shogi-dojo/spinel
+          spinel-ref: ${{ matrix.spinel-ref }}
 
       - name: Verify outputs and PATH
         shell: bash

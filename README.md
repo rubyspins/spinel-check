@@ -37,6 +37,17 @@ Customize the verification command or pin a specific Spinel release:
 
 Set `command: ""` to only install Spinel and put `spinel` / `spin` on `PATH` for subsequent steps.
 
+### A fork or an unreleased commit
+
+`spinel-ref` builds Spinel from source at a commit (or branch or tag) instead of taking a release:
+
+```yaml
+      - uses: shogi-dojo/spinel-check@main
+        with:
+          spinel-repository: shogi-dojo/spinel
+          spinel-ref: 0cc25cc172d0d9f6296f3ea97ae0b4e66f0bb104
+```
+
 ### Private repository
 
 Because `shogi-dojo/spinel-check` is a public action and `matz/spinel` releases are public, private repositories can use `shogi-dojo/spinel-check@main` directly with the default `GITHUB_TOKEN` — no personal access token or extra repository settings are required.
@@ -53,15 +64,17 @@ Because `shogi-dojo/spinel-check` is a public action and `matz/spinel` releases 
 | Input | Default | Description |
 | --- | --- | --- |
 | `spinel-version` | `latest` | `matz/spinel` release tag (e.g. `2026.11.29`) or `latest`. |
+| `spinel-ref` | _(none)_ | Commit, branch or tag to build from source instead of a release. |
+| `spinel-repository` | `matz/spinel` | Repository `spinel-ref` is built from. |
 | `command` | `spin build && spin test` | Shell command to run after installing Spinel. Empty string installs only. |
 | `working-directory` | `.` | Directory in which `command` runs. |
-| `token` | `${{ github.token }}` | Token used for `gh api repos/matz/spinel/releases/latest`. |
+| `token` | `${{ github.token }}` | Token used to look up the release or commit. |
 
 ## Outputs
 
 | Output | Description |
 | --- | --- |
-| `spinel-version` | Resolved `matz/spinel` release tag. |
+| `spinel-version` | Resolved release tag, or the commit SHA with `spinel-ref`. |
 
 ## README badge
 

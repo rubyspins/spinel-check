@@ -32,7 +32,9 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${{ steps.spinel.outputs.spinel-version }}"
-          echo "Verified Spinel ${{ steps.spinel.outputs.spinel-version }}"
+          test -n "${{ steps.spinel.outputs.spinel-repository }}"
+          [[ "${{ steps.spinel.outputs.spinel-revision }}" =~ ^[0-9a-f]{40}$ ]]
+          echo "Verified Spinel ${{ steps.spinel.outputs.spinel-repository }} @ ${{ steps.spinel.outputs.spinel-revision }} (${{ steps.spinel.outputs.spinel-version }})"
           command -v spinel
           command -v spin
           ./test/fixture/build/bin/fixture

@@ -75,6 +75,8 @@ Because `shogi-dojo/spinel-check` is a public action and `matz/spinel` releases 
 | Output | Description |
 | --- | --- |
 | `spinel-version` | Resolved release tag, or the commit SHA with `spinel-ref`. |
+| `spinel-repository` | Canonical compiler repository URL (`https://github.com/<owner>/<repo>`). |
+| `spinel-revision` | Full 40-character commit SHA of the resolved Spinel compiler (also exported as `SPINEL_REPOSITORY` / `SPINEL_REVISION` to `command`). |
 
 ## README badge
 

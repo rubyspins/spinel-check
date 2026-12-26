@@ -48,6 +48,19 @@ Set `command: ""` to only install Spinel and put `spinel` / `spin` on `PATH` for
           spinel-ref: 0cc25cc172d0d9f6296f3ea97ae0b4e66f0bb104
 ```
 
+### A version file
+
+Without `spinel-version` or `spinel-ref`, the action reads one line from `.spinel-version` in `working-directory`:
+
+| Line | Spinel |
+| --- | --- |
+| `2026.12.22.1` | That `matz/spinel` release |
+| `edge` | [`rubyspins/spinel`](https://github.com/rubyspins/spinel/tree/edge) `edge`: the last commit that passed with the Ruby Spins gems |
+| `road` | The commit the latest [Spin Road](https://github.com/rubyspins/spin-road) release pins |
+| a full commit SHA | That commit of `rubyspins/spinel` |
+
+`checkout: true` builds in a git checkout and exports `SPINEL_ROOT`, `SPINEL_REV`, `SPINEL_REVISION` and `SPINEL_REPOSITORY` to later steps.
+
 ### Private repository
 
 Because `shogi-dojo/spinel-check` is a public action and `matz/spinel` releases are public, private repositories can use `shogi-dojo/spinel-check@main` directly with the default `GITHUB_TOKEN` — no personal access token or extra repository settings are required.
@@ -63,9 +76,10 @@ Because `shogi-dojo/spinel-check` is a public action and `matz/spinel` releases 
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `spinel-version` | `latest` | `matz/spinel` release tag (e.g. `2026.11.29`) or `latest`. |
+| `spinel-version` | `latest` | `matz/spinel` release tag (e.g. `2026.11.29`) or `latest`. `.spinel-version` wins over `latest`. |
 | `spinel-ref` | _(none)_ | Commit, branch or tag to build from source instead of a release. |
 | `spinel-repository` | `matz/spinel` | Repository `spinel-ref` is built from. |
+| `checkout` | `false` | Build in a git checkout and export its path as `SPINEL_ROOT`. |
 | `command` | `spin build && spin test` | Shell command to run after installing Spinel. Empty string installs only. |
 | `working-directory` | `.` | Directory in which `command` runs. |
 | `token` | `${{ github.token }}` | Token used to look up the release or commit. |

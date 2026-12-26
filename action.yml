@@ -55,36 +55,7 @@ runs:
         REPOSITORY: ${{ inputs.spinel-repository }}
       run: |
         set -euo pipefail
-        if [[ -n "${INPUT_REF}" ]]; then
-          REPO="${REPOSITORY}"
-          if [[ ! "${REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-            echo "::error::Invalid Spinel repository: '${REPO}'"
-            exit 1
-          fi
-          TAG="$(gh api "repos/${REPO}/commits/${INPUT_REF}" --jq .sha)"
-          REVISION="${TAG}"
-        else
-          REPO="matz/spinel"
-          if [[ -z "${INPUT_VERSION}" || "${INPUT_VERSION}" == "latest" ]]; then
-            TAG="$(gh api repos/matz/spinel/releases/latest --jq .tag_name)"
-          else
-            TAG="${INPUT_VERSION}"
-          fi
-          REVISION="$(gh api "repos/matz/spinel/commits/${TAG}" --jq .sha)"
-        fi
-        if [[ -z "${TAG}" || ! "${TAG}" =~ ^[A-Za-z0-9._-]+$ ]]; then
-          echo "::error::Invalid Spinel version: '${TAG}'"
-          exit 1
-        fi
-        if [[ ! "${REVISION}" =~ ^[0-9a-f]{40}$ ]]; then
-          echo "::error::Invalid Spinel commit revision: '${REVISION}'"
-          exit 1
-        fi
-        REPO_URL="https://github.com/${REPO}"
-        echo "version=${TAG}" >> "${GITHUB_OUTPUT}"
-        echo "repository=${REPO_URL}" >> "${GITHUB_OUTPUT}"
-        echo "revision=${REVISION}" >> "${GITHUB_OUTPUT}"
-        echo "Resolved Spinel: ${REPO_URL} @ ${REVISION} (${TAG})"
+        "${GITHUB_ACTION_PATH}/resolve.sh" | tee -a "${GITHUB_OUTPUT}"
 
     - name: Restore cached Spinel toolchain
       id: cache

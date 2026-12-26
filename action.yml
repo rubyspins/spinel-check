@@ -18,6 +18,10 @@ inputs:
     description: "Repository spinel-ref is built from, e.g. a fork."
     required: false
     default: "matz/spinel"
+  checkout:
+    description: "Set to true to build in a git checkout and export its path as SPINEL_ROOT, with SPINEL_REV, SPINEL_REVISION and SPINEL_REPOSITORY, for later steps."
+    required: false
+    default: "false"
   command:
     description: "Shell command to run after installing Spinel. Set to an empty string to only install Spinel."
     required: false
@@ -53,37 +57,55 @@ runs:
         INPUT_VERSION: ${{ inputs.spinel-version }}
         INPUT_REF: ${{ inputs.spinel-ref }}
         REPOSITORY: ${{ inputs.spinel-repository }}
+        SPINEL_FILE: ${{ inputs.working-directory }}/.spinel-version
+        CHECKOUT: ${{ inputs.checkout }}
       run: |
         set -euo pipefail
         "${GITHUB_ACTION_PATH}/resolve.sh" | tee -a "${GITHUB_OUTPUT}"
+        revision="$(sed -n 's/^revision=//p' "${GITHUB_OUTPUT}")"
+        version="$(sed -n 's/^version=//p' "${GITHUB_OUTPUT}")"
+        if [[ "${CHECKOUT}" == "true" ]]; then
+          { echo "dir=checkout-${revision}"; echo "source=true"; } >> "${GITHUB_OUTPUT}"
+        else
+          { echo "dir=${version}"; [[ "${version}" != "${revision}" ]] || echo "source=true"; } >> "${GITHUB_OUTPUT}"
+        fi
 
     - name: Restore cached Spinel toolchain
       id: cache
       uses: actions/cache@v6
       with:
-        path: ~/.cache/spinel/${{ steps.resolve.outputs.version }}
-        key: spinel-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve.outputs.version }}
+        path: ~/.cache/spinel/${{ steps.resolve.outputs.dir }}
+        key: spinel-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve.outputs.dir }}
 
     - name: Build Spinel from a commit
-      if: steps.cache.outputs.cache-hit != 'true' && inputs.spinel-ref != ''
+      if: steps.cache.outputs.cache-hit != 'true' && steps.resolve.outputs.source == 'true'
       shell: bash
       env:
-        SPINEL_SHA: ${{ steps.resolve.outputs.version }}
-        REPOSITORY: ${{ inputs.spinel-repository }}
+        SPINEL_SHA: ${{ steps.resolve.outputs.revision }}
+        SPINEL_URL: ${{ steps.resolve.outputs.repository }}
+        SPINEL_DIR: ${{ steps.resolve.outputs.dir }}
+        CHECKOUT: ${{ inputs.checkout }}
       run: |
         set -euo pipefail
-        SRC_DIR="$(mktemp -d)"
-        trap 'rm -rf "${SRC_DIR}"' EXIT
-        git clone --filter=blob:none --no-checkout "https://github.com/${REPOSITORY}" "${SRC_DIR}"
+        INSTALL_DIR="${HOME}/.cache/spinel/${SPINEL_DIR}"
+        if [[ "${CHECKOUT}" == "true" ]]; then
+          SRC_DIR="${INSTALL_DIR}"
+        else
+          SRC_DIR="$(mktemp -d)"
+          trap 'rm -rf "${SRC_DIR}"' EXIT
+        fi
+        git clone --filter=blob:none --no-checkout "${SPINEL_URL}" "${SRC_DIR}"
         git -C "${SRC_DIR}" checkout --detach "${SPINEL_SHA}"
 
         JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
         make -C "${SRC_DIR}" deps
         make -C "${SRC_DIR}" -j"${JOBS}"
-        make -C "${SRC_DIR}" install PREFIX="${HOME}/.cache/spinel/${SPINEL_SHA}"
+        if [[ "${CHECKOUT}" != "true" ]]; then
+          make -C "${SRC_DIR}" install PREFIX="${INSTALL_DIR}"
+        fi
 
     - name: Download and build Spinel
-      if: steps.cache.outputs.cache-hit != 'true' && inputs.spinel-ref == ''
+      if: steps.cache.outputs.cache-hit != 'true' && steps.resolve.outputs.source != 'true'
       shell: bash
       env:
         SPINEL_TAG: ${{ steps.resolve.outputs.version }}
@@ -109,15 +131,27 @@ runs:
     - name: Add Spinel to PATH
       shell: bash
       env:
-        SPINEL_TAG: ${{ steps.resolve.outputs.version }}
+        SPINEL_DIR: ${{ steps.resolve.outputs.dir }}
+        SPINEL_SHA: ${{ steps.resolve.outputs.revision }}
+        SPINEL_URL: ${{ steps.resolve.outputs.repository }}
+        CHECKOUT: ${{ inputs.checkout }}
       run: |
         set -euo pipefail
-        BIN_DIR="${HOME}/.cache/spinel/${SPINEL_TAG}/bin"
-        if [[ ! -x "${BIN_DIR}/spinel" || ! -x "${BIN_DIR}/spin" ]]; then
-          echo "::error::Expected spinel and spin executables in ${BIN_DIR}"
+        ROOT="${HOME}/.cache/spinel/${SPINEL_DIR}"
+        if [[ ! -x "${ROOT}/bin/spinel" || ! -x "${ROOT}/bin/spin" ]]; then
+          echo "::error::Expected spinel and spin executables in ${ROOT}/bin"
           exit 1
         fi
-        echo "${BIN_DIR}" >> "${GITHUB_PATH}"
+        echo "${ROOT}/bin" >> "${GITHUB_PATH}"
+        if [[ "${CHECKOUT}" == "true" ]]; then
+          test "$(git -C "${ROOT}" rev-parse HEAD)" = "${SPINEL_SHA}"
+          {
+            echo "SPINEL_ROOT=${ROOT}"
+            echo "SPINEL_REV=${SPINEL_SHA}"
+            echo "SPINEL_REVISION=${SPINEL_SHA}"
+            echo "SPINEL_REPOSITORY=${SPINEL_URL}"
+          } >> "${GITHUB_ENV}"
+        fi
 
     - name: Run Spinel verification command
       id: check

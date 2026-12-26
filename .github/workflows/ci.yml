@@ -44,3 +44,26 @@ jobs:
           command -v spinel
           command -v spin
           ./test/fixture/build/bin/fixture
+
+  # A project's .spinel-version, built as a git checkout.
+  version-file:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo edge > test/fixture/.spinel-version
+      - uses: ./
+        with:
+          working-directory: test/fixture
+          checkout: true
+      - name: Verify the checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$SPINEL_REV" = "$(gh api repos/rubyspins/spinel/commits/edge --jq .sha)"
+          test "$(git -C "$SPINEL_ROOT" rev-parse HEAD)" = "$SPINEL_REV"
+          test "$(command -v spinel)" = "$SPINEL_ROOT/bin/spinel"
+          spinel --version | grep -F "${SPINEL_REV:0:8}"
